@@ -1,0 +1,18 @@
+{
+  "name": "jeju-good-price-store-map",
+  "version": "1.0.0",
+  "description": "제주특별자치도 제주시 착한가격업소 Leaflet 지도 웹서비스",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "keywords": [
+    "jeju",
+    "good-price-store",
+    "leaflet",
+    "openstreetmap",
+    "public-data"
+  ],
+  "license": "MIT"
+}

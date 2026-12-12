@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>제주시 착한가격업소 지도 | 메뉴·가격 검색 및 비교</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 상단 헤더 -->
+    <header class="top-header">
+      <div class="header-brand">
+        <div class="brand-badge" aria-hidden="true">🍊</div>
+        <div>
+          <h1 class="site-title">제주시 착한가격업소 지도</h1>
+          <p class="site-subtitle">
+            제주시 착한가격업소 위치를 지도에서 확인하고 메뉴와 가격을 한눈에 비교하세요.
+          </p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span id="dataModeBadge" class="status-pill status-loading">데이터 확인 중...</span>
+        <button id="openCompareBtn" type="button" class="btn btn-secondary">
+          가격 비교함 <span id="compareCountBadge" class="count-chip">0</span>
+        </button>
+        <button id="openGuideBtn" type="button" class="btn btn-ghost">API 설정 안내</button>
+        <button id="refreshBtn" type="button" class="btn btn-primary">새로고침</button>
+      </div>
+    </header>
+
+    <!-- 테스트 데이터 안내 배너 -->
+    <section id="testDataBanner" class="notice-banner notice-warning hidden" role="status">
+      <div class="notice-content">
+        <strong>테스트 데이터 모드:</strong>
+        <span>
+          현재 표시되는 업소는 실제 가게가 아닌 <strong>화면 확인용 테스트 데이터</strong>입니다.
+          실제 제주시 공공데이터를 보려면 <code>.env</code> 파일에 <code>DATA_GO_KR_SERVICE_KEY</code>를 설정하세요.
+        </span>
+      </div>
+      <div class="notice-actions">
+        <button id="bannerGuideBtn" type="button" class="btn btn-sm btn-warning-outline">설정 방법 보기</button>
+      </div>
+    </section>
+
+    <!-- API 오류 안내 배너 -->
+    <section id="apiErrorBanner" class="notice-banner notice-error hidden" role="alert">
+      <div class="notice-content">
+        <strong>공공데이터 API 연결 오류:</strong>
+        <span id="apiErrorText">데이터를 불러오는 중 문제가 발생했습니다.</span>
+        <span id="apiErrorDetail" class="notice-detail"></span>
+      </div>
+      <div class="notice-actions">
+        <button id="retryApiBtn" type="button" class="btn btn-sm btn-danger-outline">다시 시도</button>
+        <button id="useTestFallbackBtn" type="button" class="btn btn-sm btn-secondary">테스트 데이터로 보기</button>
+      </div>
+    </section>
+
+    <!-- 검색 및 업종 필터 영역 -->
+    <section class="toolbar-panel" aria-label="검색 및 필터">
+      <div class="search-row">
+        <div class="search-input-wrap">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input
+            id="searchInput"
+            type="search"
+            class="search-input"
+            placeholder="업소명, 메뉴명(예: 고기국수, 김치찌개, 커트), 주소, 업종으로 검색..."
+            autocomplete="off"
+          />
+          <button
+            id="searchClearBtn"
+            type="button"
+            class="search-clear-btn hidden"
+            aria-label="검색어 지우기"
+            title="검색어 지우기"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div class="toolbar-selects">
+          <label class="checkbox-label">
+            <input id="onlyWithCoordsCheckbox" type="checkbox" />
+            <span>지도 좌표 있는 업소만</span>
+          </label>
+          <select id="sortSelect" class="sort-select" aria-label="정렬 기준">
+            <option value="default">기본순</option>
+            <option value="price_asc">최저 메뉴 가격순</option>
+            <option value="name_asc">업소명순 (가나다)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="filter-row">
+        <div id="categoryFilters" class="category-chips" role="group" aria-label="업종 필터">
+          <button type="button" class="chip-btn active" data-category="전체">
+            전체 <span class="chip-count" data-count-for="전체">0</span>
+          </button>
+          <button type="button" class="chip-btn" data-category="음식점">
+            음식점 <span class="chip-count" data-count-for="음식점">0</span>
+          </button>
+          <button type="button" class="chip-btn" data-category="이미용업">
+            이미용업 <span class="chip-count" data-count-for="이미용업">0</span>
+          </button>
+          <button type="button" class="chip-btn" data-category="세탁업">
+            세탁업 <span class="chip-count" data-count-for="세탁업">0</span>
+          </button>
+          <button type="button" class="chip-btn" data-category="기타 업종">
+            기타 업종 <span class="chip-count" data-count-for="기타 업종">0</span>
+          </button>
+        </div>
+
+        <div class="result-meta">
+          <span id="resultCountText">업소 정보를 불러오는 중...</span>
+        </div>
+      </div>
+
+      <div id="rawIndustriesNote" class="raw-industries-note hidden"></div>
+    </section>
+
+    <!-- 모바일 화면 전환 바 -->
+    <div class="mobile-view-bar" role="tablist" aria-label="모바일 화면 보기 전환">
+      <button type="button" class="mobile-tab-btn active" data-mobile-view="split">목록 + 지도</button>
+      <button type="button" class="mobile-tab-btn" data-mobile-view="list">목록만 보기</button>
+      <button type="button" class="mobile-tab-btn" data-mobile-view="map">지도만 보기</button>
+    </div>
+
+    <!-- 본문: 업소 목록 + 네이버 지도 -->
+    <main id="workspaceGrid" class="workspace-grid mobile-view-split">
+      <!-- 왼쪽: 업소 목록 -->
+      <aside id="storeListPanel" class="list-panel" aria-label="착한가격업소 목록">
+        <div id="loadingState" class="state-box">
+          <div class="spinner" aria-hidden="true"></div>
+          <p class="state-title">제주시 착한가격업소 데이터를 불러오고 있습니다...</p>
+          <p class="state-desc">잠시만 기다려 주세요.</p>
+        </div>
+
+        <div id="emptyState" class="state-box hidden">
+          <p class="state-icon" aria-hidden="true">📭</p>
+          <p id="emptyStateTitle" class="state-title">조건에 맞는 업소가 없습니다.</p>
+          <p id="emptyStateDesc" class="state-desc">
+            검색어를 지우거나 다른 업종 필터를 선택해 보세요.
+          </p>
+          <button id="resetFiltersBtn" type="button" class="btn btn-secondary">검색·필터 초기화</button>
+        </div>
+
+        <ul id="storeList" class="store-list"></ul>
+      </aside>
+
+      <!-- 오른쪽: 지도 (Leaflet + OpenStreetMap) -->
+      <section id="mapPanel" class="map-panel" aria-label="제주시 착한가격업소 지도">
+        <div id="leafletMap" class="naver-map"></div>
+
+        <!-- 지도 우측 상단 편의 버튼 -->
+        <div id="mapControls" class="map-controls hidden">
+          <button id="resetMapCenterBtn" type="button" class="map-ctrl-btn">제주시 전체 보기</button>
+          <button id="myLocationBtn" type="button" class="map-ctrl-btn">내 주변 보기</button>
+        </div>
+
+        <!-- 선택된 업소 요약 토스트 (좌표 없는 업소 클릭 시 또는 모바일 확인용) -->
+        <div id="mapNoticeToast" class="map-toast hidden" role="status"></div>
+
+        <!-- 지도 로드 실패 안내 화면 (빈 화면 방지) -->
+        <div id="mapFallback" class="map-fallback hidden">
+          <div class="map-fallback-card">
+            <div class="fallback-badge is-error" id="mapFallbackBadge">지도 로드 오류</div>
+            <h2 id="mapFallbackTitle">지도를 불러오지 못했습니다</h2>
+            <p id="mapFallbackDesc" class="fallback-desc"></p>
+            <div id="selectedWithoutMapBox" class="selected-preview hidden"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 메뉴·가격 비교 모달 -->
+  <div id="compareModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="compareModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div>
+          <h2 id="compareModalTitle">착한가격업소 메뉴 · 가격 비교</h2>
+          <p class="modal-subtitle">목록에서 <strong>+ 비교 담기</strong>를 눌러 최대 4개 업소를 나란히 비교할 수 있습니다.</p>
+        </div>
+        <div class="modal-header-actions">
+          <button id="clearCompareBtn" type="button" class="btn btn-sm btn-ghost">전체 비우기</button>
+          <button id="closeCompareModalBtn" type="button" class="btn btn-sm btn-secondary">닫기</button>
+        </div>
+      </div>
+      <div id="compareModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- API 설정 안내 모달 -->
+  <div id="guideModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="guideModalTitle">API 키 발급 및 연결 안내</h2>
+          <p class="modal-subtitle">안전하게 <code>.env</code> 파일에 키를 저장하면 실제 제주시 데이터와 네이버 지도가 연결됩니다.</p>
+        </div>
+        <button id="closeGuideModalBtn" type="button" class="btn btn-sm btn-secondary">닫기</button>
+      </div>
+      <div class="modal-body guide-content">
+        <div class="guide-block">
+          <h3>1. 지도 안내 (Leaflet + OpenStreetMap)</h3>
+          <ol>
+            <li>본 웹사이트는 오픈소스 지도 라이브러리인 <strong>Leaflet</strong>과 <strong>OpenStreetMap</strong>을 사용합니다.</li>
+            <li>별도의 지도 API 키 발급, 회원가입, 결제 카드 등록 없이도 바로 지도가 표시됩니다.</li>
+          </ol>
+        </div>
+
+        <div class="guide-block">
+          <h3>2. 공공데이터포털 착한가격업소 API 설정</h3>
+          <ol>
+            <li>
+              <a href="https://www.data.go.kr/data/15109183/openapi.do" target="_blank" rel="noopener noreferrer">
+                제주특별자치도 제주시_착한가격업소 조회 서비스
+              </a>
+              페이지에서 <strong>활용신청</strong> 진행
+            </li>
+            <li>마이페이지에서 발급받은 <strong>일반 인증키 (Encoding 또는 Decoding)</strong> 복사</li>
+            <li><code>.env</code> 파일의 <code>DATA_GO_KR_SERVICE_KEY</code>에 입력</li>
+            <li>서버(<code>node server.js</code>)를 재시작하면 브라우저 코드에 키를 노출하지 않고 백엔드 프록시로 안전하게 데이터를 가져옵니다.</li>
+          </ol>
+        </div>
+
+        <div class="guide-block">
+          <h3>3. <code>.env</code> 파일 예시</h3>
+          <pre class="code-box">PORT=3000
+DATA_GO_KR_SERVICE_KEY=여기에_공공데이터포털_인증키_입력</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+  ></script>
+  <script src="/test-data.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
